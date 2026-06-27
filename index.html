@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cambridge Stage 6: Rounding Flashcards</title>
+    <style>
+        :root {
+            --cambridge-blue: #003d7d;
+            --gold: #f9a825;
+            --success: #28a745;
+            --error: #dc3545;
+            --text: #333;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            /* Math Grid Background */
+            background-color: #e5e7eb;
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        #game-container {
+            width: 90%;
+            max-width: 500px;
+            text-align: center;
+        }
+
+        /* Stats Bar */
+        .stats {
+            background: var(--cambridge-blue);
+            color: white;
+            padding: 15px;
+            border-radius: 15px 15px 0 0;
+            display: flex;
+            justify-content: space-between;
+            font-weight: bold;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        /* Flashcard Logic */
+        .scene {
+            width: 100%;
+            height: 350px;
+            perspective: 1000px;
+        }
+
+        .card {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-style: preserve-3d;
+        }
+
+        .card.is-flipped {
+            transform: rotateY(180deg);
+        }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            box-sizing: border-box;
+            background: white;
+            border-radius: 0 0 15px 15px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+            border: 2px solid #ddd;
+        }
+
+        .card-back {
+            transform: rotateY(180deg);
+            background: #fdfdfd;
+        }
+
+        /* Content Styles */
+        .question-text {
+            font-size: 1.4rem;
+            margin-bottom: 25px;
+            color: var(--text);
+            line-height: 1.4;
+        }
+
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            width: 100%;
+        }
+
+        button.opt {
+            padding: 12px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            background: white;
+            border: 2px solid var(--cambridge-blue);
+            color: var(--cambridge-blue);
+            border-radius: 10px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        button.opt:hover {
+            background: var(--cambridge-blue);
+            color: white;
+        }
+
+        /* Feedback Screen */
+        .feedback-title { font-size: 2rem; font-weight: bold; margin-bottom: 10px; }
+        .explanation { font-size: 1.1rem; color: #555; margin-bottom: 20px; }
+        
+        .btn-next {
+            background: var(--gold);
+            border: none;
+            padding: 12px 30px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+        }
+
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="play-view">
+        <div class="stats">
+            <span>Question <span id="q-count">1</span>/10</span>
+            <span>Score: <span id="score-display">0</span></span>
+        </div>
+
+        <div class="scene">
+            <div class="card" id="main-card">
+                <!-- Front Side -->
+                <div class="card-face card-front">
+                    <div id="q-text" class="question-text">Loading question...</div>
+                    <div id="opt-grid" class="options-grid"></div>
+                </div>
+
+                <!-- Back Side -->
+                <div class="card-face card-back">
+                    <div id="fb-emoji" style="font-size: 3.5rem;">🌟</div>
+                    <div id="fb-title" class="feedback-title">Correct!</div>
+                    <div id="fb-explain" class="explanation">Explanation here.</div>
+                    <button class="btn-next" onclick="nextQuestion()">Continue →</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Final Result Screen -->
+    <div id="result-view" class="hidden" style="background: white; padding: 40px; border-radius: 15px; box-shadow: 0 10px 20px rgba(0,0,0,0.1);">
+        <h1 style="color: var(--cambridge-blue)">Well Done!</h1>
+        <p>You finished the Cambridge Stage 6 Rounding Challenge.</p>
+        <div style="font-size: 4rem; font-weight: bold; color: var(--gold); margin: 20px 0;">
+            <span id="final-score">0</span> / 50
+        </div>
+        <button class="btn-next" onclick="location.reload()">Restart New Game</button>
+    </div>
+</div>
+
+<script>
+    let currentScore = 0;
+    let questionIndex = 0;
+    let currentData = {};
+    const praises = ["Excellent!", "Brilliant!", "Well done!", "Good job!", "Fantastic!", "Great work!"];
+
+    function generateRoundingQuestion() {
+        // Randomly pick a question type (1: Whole, 2: Tenth, 3: The "Tricky 9")
+        const type = Math.floor(Math.random() * 3) + 1;
+        let num, target, ans, explain, options = [];
+
+        if (type === 1) { // Round to whole
+            num = (Math.random() * 50 + 1).toFixed(2);
+            ans = Math.round(num).toString();
+            target = "the nearest <b>whole number</b>";
+            let tenths = Math.floor((num * 10) % 10);
+            explain = `Look at the tenths digit (${tenths}). Since it is ${tenths >= 5 ? '5 or more, we round UP' : 'less than 5, we keep it the same'}.`;
+            options = [ans, (Math.floor(num)).toString(), (Math.ceil(num) + 1).toString(), (parseFloat(num)).toFixed(1)];
+        } 
+        else if (type === 2) { // Round to tenth
+            num = (Math.random() * 20 + 1).toFixed(2);
+            ans = (Math.round(num * 10) / 10).toFixed(1);
+            target = "the nearest <b>tenth</b> (1 d.p.)";
+            let hundredths = Math.floor((num * 100) % 10);
+            explain = `Look at the hundredths digit (${hundredths}). Since it is ${hundredths >= 5 ? '5 or more, we round UP' : 'less than 5, the tenth stays the same'}.`;
+            options = [ans, (parseFloat(ans) + 0.1).toFixed(1), (parseFloat(ans) - 0.1).toFixed(1), num.split('.')[0]];
+        }
+        else { // Tricky 9 questions (Cambridge favorite)
+            const tricks = [9.97, 19.95, 0.96, 4.98];
+            num = tricks[Math.floor(Math.random() * tricks.length)];
+            ans = (Math.round(num * 10) / 10).toFixed(1);
+            target = "the nearest <b>tenth</b>";
+            explain = `Tricky! Rounding up the 9 in the tenths place carries over to the whole number. So ${num} becomes ${ans}.`;
+            options = [ans, num.toString(), (Math.floor(num)).toString() + ".9", (Math.ceil(num) + 1).toFixed(1)];
+        }
+
+        // Shuffle and filter unique options
+        options = [...new Set(options)].sort(() => Math.random() - 0.5);
+        
+        return {
+            q: `Round <b>${num}</b> to ${target}.`,
+            correct: ans,
+            explanation: explain,
+            choices: options
+        };
+    }
+
+    function renderQuestion() {
+        currentData = generateRoundingQuestion();
+        document.getElementById("q-count").innerText = questionIndex + 1;
+        document.getElementById("q-text").innerHTML = currentData.q;
+        
+        const grid = document.getElementById("opt-grid");
+        grid.innerHTML = "";
+        
+        currentData.choices.forEach(val => {
+            const b = document.createElement("button");
+            b.className = "opt";
+            b.innerText = val;
+            b.onclick = () => checkAnswer(val);
+            grid.appendChild(b);
+        });
+
+        document.getElementById("main-card").classList.remove("is-flipped");
+    }
+
+    function checkAnswer(val) {
+        const isCorrect = val === currentData.correct;
+        const fbTitle = document.getElementById("fb-title");
+        const fbEmoji = document.getElementById("fb-emoji");
+        const fbExp = document.getElementById("fb-explain");
+
+        if (isCorrect) {
+            currentScore += 5;
+            fbTitle.innerText = praises[Math.floor(Math.random() * praises.length)];
+            fbTitle.style.color = "var(--success)";
+            fbEmoji.innerText = "🌟";
+            fbExp.innerHTML = "Correct! You've earned 5 points.";
+        } else {
+            fbTitle.innerText = "Not Quite!";
+            fbTitle.style.color = "var(--error)";
+            fbEmoji.innerText = "✏️";
+            fbExp.innerHTML = `The correct answer was <b>${currentData.correct}</b>. <br><br> ${currentData.explanation}`;
+        }
+
+        document.getElementById("score-display").innerText = currentScore;
+        document.getElementById("main-card").classList.add("is-flipped");
+    }
+
+    function nextQuestion() {
+        questionIndex++;
+        if (questionIndex < 10) {
+            renderQuestion();
+        } else {
+            showResults();
+        }
+    }
+
+    function showResults() {
+        document.getElementById("play-view").classList.add("hidden");
+        document.getElementById("result-view").classList.remove("hidden");
+        document.getElementById("final-score").innerText = currentScore;
+    }
+
+    // Start immediately
+    renderQuestion();
+
+</script>
+
+</body>
+</html>
